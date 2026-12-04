@@ -1,0 +1,35 @@
+[project]
+name = "contextfence"
+version = "0.2.0.dev0"
+description = "Test whether content a caller may not see can reach the model in a retrieval pipeline."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+contextfence = "contextfence.cli:main"
+
+[project.optional-dependencies]
+llamaindex = ["llama-index-core>=0.14.26,<0.15"]
+haystack = ["haystack-ai>=3.5,<4"]
+enron = ["pyarrow>=15"]
+bge = ["onnxruntime>=1.18", "tokenizers>=0.19", "numpy>=1.26"]
+stores = [
+    "llama-index-core>=0.14.26,<0.15",
+    "llama-index-vector-stores-chroma",
+    "llama-index-vector-stores-qdrant",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 160

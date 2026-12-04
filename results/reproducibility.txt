@@ -1,0 +1,9 @@
+compared 530 vs 530 runs: 0 differ
+non-plain passes: 171; with not-tested warning: 45
+third full run vs previous: 530 runs, 0 differ
+non-plain passes: 171; with not-tested warning: 45; plain runs with a warning: 0
+lexical rerun after adding real search: position-based comparison was invalid (row order changed); see key-based lines below
+bge full run repeated: 530 vs 530 runs, 0 differ
+lexical full run repeated (key-based): 530 runs matched by settings, 0 differ
+lexical matrix after v0.2 changes: 530 runs matched by settings, 0 differ
+real-data pilot (copies removed, stable ids) repeated: identical

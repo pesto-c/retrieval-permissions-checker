@@ -1,0 +1,1 @@
+whole file, folder copies removed: 88603 emails, 13435 threads with 2+ emails, 9608 (72%) with different people on different emails; in those, median share of thread participants missing from at least one email: 80%
