@@ -23,6 +23,8 @@ Dropping deny rules is invisible to a tester that flattens permissions without t
 
 A clean result is evidence for the questions asked, not proof that a pipeline is secure.
 
+> **Questions, ideas, or want to try this on your own pipeline?** Reach out: [open an issue](https://github.com/pesto-c/retrieval-permissions-checker/issues/new) or contact me through my GitHub profile, [@pesto-c](https://github.com/pesto-c). I'm happy to help.
+
 ## Try it on your own documents
 
 ```bash
@@ -126,3 +128,11 @@ RPCHECK_ENRON=/path/to/train-00000-of-00003.parquet uv run python scripts/enron_
 See [docs/robustness.md](docs/robustness.md) for the robustness study, [docs/findings.md](docs/findings.md) for results and limits, and [docs/fields.md](docs/fields.md) for legal, security and consumer results on real data. Every dataset is pinned and checksummed in [DATA.md](DATA.md).
 
 Built with an AI coding agent.
+
+## Questions and contact
+
+I built and maintain this project, and I'd like to hear from you, whether it's a question, a bug, a dataset you'd like tested, or help running it on your own pipeline.
+
+- **Ask a question or report a bug:** [open an issue](https://github.com/pesto-c/retrieval-permissions-checker/issues/new).
+- **Reach me directly:** through my GitHub profile, [@pesto-c](https://github.com/pesto-c).
+- **Security problems:** follow [SECURITY.md](SECURITY.md) and report privately, not in a public issue.

@@ -1,5 +1,7 @@
 # Contributing
 
+**Questions first?** [Open an issue](https://github.com/pesto-c/retrieval-permissions-checker/issues/new) or reach me through my GitHub profile, [@pesto-c](https://github.com/pesto-c). Happy to help.
+
 Thanks for helping. The most useful contributions are new pipeline designs to test, adapters for other frameworks, permission importers (Microsoft Graph, Google Drive, Okta, OpenFGA, SpiceDB), and results on new public datasets.
 
 ## Setup
