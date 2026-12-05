@@ -129,6 +129,10 @@ See [docs/robustness.md](docs/robustness.md) for the robustness study, [docs/fin
 
 Built with an AI coding agent.
 
+## Troubleshooting
+
+- **`PermissionError: ... refusing multiply-linked file ... nltk_cache`** on Linux: NLTK refuses hard-linked data files, and `uv` hard-links packages by default. Reinstall with `UV_LINK_MODE=copy uv sync --all-extras`.
+
 ## Questions and contact
 
 I built and maintain this project, and I'd like to hear from you, whether it's a question, a bug, a dataset you'd like tested, or help running it on your own pipeline.
