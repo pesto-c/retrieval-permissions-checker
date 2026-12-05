@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite it as below."
+title: "RetrievalPermissionsChecker: testing whether restricted content reaches the model in RAG pipelines"
+type: software
+authors:
+  - alias: pesto-c
+version: 0.2.0
+license: MIT
+repository-code: "https://github.com/pesto-c/retrieval-permissions-checker"
+abstract: >-
+  RetrievalPermissionsChecker (rpcheck) traces which documents reach the model in a
+  retrieval-augmented generation (RAG) pipeline and checks each one against who may read it.
+  Its sweep runs your own documents through common retrieval designs (per-document or merged
+  chunks, filtering inside or after the search, caches, stale indexes, deny rules ignored,
+  nested groups not expanded) and reports which designs leak and what the safe design costs.
+  It resolves messy real-world permissions: deny entries, nested groups, org-wide grants,
+  guests, and unknown names, which grant nobody. Results on public legal, security and
+  consumer-support data are reproducible from pinned sources.
+keywords:
+  - retrieval-augmented generation
+  - RAG
+  - access control
+  - permissions
+  - data leakage
+  - LLM security
+  - LlamaIndex
+  - Haystack
+  - ethical walls

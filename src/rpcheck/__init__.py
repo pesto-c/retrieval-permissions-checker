@@ -1,4 +1,4 @@
-"""contextfence: can content a caller may not see reach the model?"""
+"""RetrievalPermissionsChecker (rpcheck): can content a caller may not see reach the model?"""
 
 from .capture import audit_pipeline
 from .core import Adapter, Change, Context, Principal, Query, Record, Report, UnsafeAdapterError, Verdict, Workload, audit, run, stamp

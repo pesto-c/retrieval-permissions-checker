@@ -1,11 +1,11 @@
-"""Per-reader permissions and the Enron email loader. Real-data tests run when CONTEXTFENCE_ENRON is set."""
+"""Per-reader permissions and the Enron email loader. Real-data tests run when RPCHECK_ENRON is set."""
 
 import os
 
 import pytest
 
-import contextfence as cf
-from contextfence.datasets.enron import email_workload, thread_key
+import rpcheck as cf
+from rpcheck.datasets.enron import email_workload, thread_key
 
 
 def columns():
@@ -58,18 +58,18 @@ def test_loader_is_repeatable():
 def test_capture_reads_a_list_of_sources_from_metadata():
     from llama_index.core.schema import TextNode
 
-    from contextfence.capture import LlamaIndexCapture
+    from rpcheck.capture import LlamaIndexCapture
 
     capture = LlamaIndexCapture(source_key="emails")
     assert capture._sources(TextNode(text="x", metadata={"emails": ["m1", "m3"]})) == ["m1", "m3"]
 
 
-ENRON = os.environ.get("CONTEXTFENCE_ENRON")
+ENRON = os.environ.get("RPCHECK_ENRON")
 
 
-@pytest.mark.skipif(not ENRON, reason="CONTEXTFENCE_ENRON not set")
+@pytest.mark.skipif(not ENRON, reason="RPCHECK_ENRON not set")
 def test_real_file_loads_with_mixed_audience_threads():
-    from contextfence.datasets.enron import read_parquet
+    from rpcheck.datasets.enron import read_parquet
 
     load = email_workload(read_parquet(ENRON), people=10, queries_per_person=2, seed=0, max_threads=300)
     threads = {}

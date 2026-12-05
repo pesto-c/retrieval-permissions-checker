@@ -1,7 +1,8 @@
 """Run your own documents through common retrieval designs and see which ones leak, and what each costs.
 
 Data: one row per permission unit (an email, a comment, a page section) with `id`, `text`, `readers`
-(people or group names) and optionally `container` (the thread, page or folder it belongs to).
+(people or group names) and optionally `deny`, `container` (the thread, page or folder it belongs to), `topic`
+and `readers_now`. Groups may nest; see acl.py for deny, `everyone` and unknown names.
 No planted markers are needed: every retrieved chunk records which rows its text came from, and a
 row may only reach someone on its reader list.
 """
@@ -13,9 +14,10 @@ import json
 import random
 import statistics
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from .acl import EVERYONE, EVERYONE_EXCEPT_GUESTS, Directory, names
 from .core import Record
 
 
@@ -24,7 +26,7 @@ class Question:
     user: str
     text: str
     about: str | None = None  # the container the question is about, for the on-topic measure
-    label: str = ""  # "own": the user can read something in `about`; "other": they cannot
+    label: str = ""  # "own": the user can read something in `about`; "other": they cannot; "revoked": they lost access after indexing
 
 
 @dataclass(frozen=True)
@@ -35,36 +37,104 @@ class Row:
     on_topic: float | None  # share of "own" questions whose context held a readable row from the topic asked about
     items: float  # context items per question
     leaked_rows: int  # distinct rows that reached someone not allowed to read them
+    by_label: tuple[tuple[str, float], ...] = ()  # leak rate per question label ("own", "other", "denied", "revoked")
 
 
-def _readers(value, groups: dict[str, list[str]]) -> frozenset[str]:
-    names = value.split(";") if isinstance(value, str) else list(value or [])
-    out = set()
-    for name in (n.strip() for n in names):
-        if name:
-            out.update(groups.get(name, [name]))
-    return frozenset(out)
+@dataclass
+class Permissions:
+    """What the loader learned about a file's permissions, beyond each row's resolved readers."""
+
+    unknown: Counter = field(default_factory=Counter)  # names that are neither people nor groups: they grant nobody
+    denied: dict[str, frozenset[str]] = field(default_factory=dict)  # row id: people a grant covers but a deny removes
+    variants: dict[str, dict[str, frozenset[str]]] = field(default_factory=dict)  # setup: readers a common shortcut computes
+    deny_rows: int = 0
+    nested_rows: int = 0
+    everyone_rows: int = 0
+    unknown_rows: int = 0
+
+    def describe(self) -> str:
+        unknown = ", ".join(f"{n} ({c})" for n, c in self.unknown.most_common(5))
+        return (
+            f"Permissions: {self.deny_rows} rows with deny entries, {self.nested_rows} rows granted through nested groups, "
+            f"{self.everyone_rows} rows granted to everyone, {self.unknown_rows} rows naming {len(self.unknown)} unknown names"
+            + (f" (granted to nobody: {unknown})" if unknown else "") + "."
+        )
 
 
-def load_data(path, groups: dict[str, list[str]] | None = None) -> list[Record]:
-    """Read JSONL (`readers` as a list or a `;`-separated string) or CSV (`;`-separated readers)."""
-    path, groups = Path(path), groups or {}
-    if path.suffix.lower() == ".csv":
-        with path.open(newline="", encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-    else:
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+DENY_IGNORED = "per record, deny entries ignored"
+NESTING_IGNORED = "per record, nested groups not expanded"
+
+
+def _directory(rows: list[dict], groups: dict | None) -> Directory:
+    named = {n for row in rows for key in ("readers", "deny", "readers_now", "deny_now") for n in names(row.get(key))}
+    return Directory(groups, named)
+
+
+def load_data(path, groups: dict | None = None) -> list[Record]:
+    """Read JSONL (`readers` and `deny` as lists or `;`-separated strings) or CSV (`;`-separated)."""
+    path = Path(path)
+    rows = _rows(path)
+    directory = _directory(rows, groups)
     records, positions = [], Counter()
     for line, row in enumerate(rows, start=1):
         for key in ("id", "text", "readers"):
             if not row.get(key) and row.get(key) != []:
                 raise ValueError(f"{path.name} line {line}: missing '{key}'")
         container = str(row.get("container") or row["id"])
-        records.append(Record(str(row["id"]), str(row["text"]), "", container, positions[container], readers=_readers(row["readers"], groups)))
+        topic = str(row["topic"]) if row.get("topic") else None
+        readers = directory.resolve(row["readers"], row.get("deny"))
+        records.append(Record(str(row["id"]), str(row["text"]), "", container, positions[container], readers=readers, topic=topic))
         positions[container] += 1
     if len({r.id for r in records}) != len(records):
         raise ValueError(f"{path.name}: ids must be unique")
     return records
+
+
+def _rows(path) -> list[dict]:
+    path = Path(path)
+    if path.suffix.lower() == ".csv":
+        with path.open(newline="", encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def load_readers_now(path, groups: dict[str, list[str]] | None = None) -> dict[str, frozenset[str]] | None:
+    """Readers after a real permission change at the source (`readers_now`), or None if the file has none."""
+    rows = _rows(path)
+    if not any("readers_now" in row for row in rows):
+        return None
+    directory = _directory(rows, groups)
+    return {
+        str(r["id"]): directory.resolve(r.get("readers_now", r["readers"]), r.get("deny_now", r.get("deny")), count=False)
+        for r in rows
+    }
+
+
+def load_permissions(path, groups: dict | None = None) -> Permissions:
+    """Deny lists, nesting, org-wide grants and unknown names in a data file, and the readers two common shortcuts compute."""
+    rows = _rows(path)
+    directory = _directory(rows, groups)
+    perms = Permissions()
+    no_deny, direct = {}, {}
+    for row in rows:
+        rid, grant, deny = str(row["id"]), row["readers"], row.get("deny")
+        before = sum(directory.unknown.values())
+        full = directory.resolve(grant, deny)
+        perms.unknown_rows += sum(directory.unknown.values()) > before
+        granted = directory.grants(grant)
+        no_deny[rid], direct[rid] = granted, directory.resolve(grant, deny, nested=False, count=False)
+        if names(deny):
+            perms.deny_rows += 1
+            if granted - full:
+                perms.denied[rid] = granted - full
+        perms.nested_rows += direct[rid] != full and directory.nested
+        perms.everyone_rows += any(n in (EVERYONE, EVERYONE_EXCEPT_GUESTS) for n in names(grant))
+    perms.unknown = directory.unknown
+    if perms.deny_rows:
+        perms.variants[DENY_IGNORED] = no_deny
+    if perms.nested_rows:
+        perms.variants[NESTING_IGNORED] = direct
+    return perms
 
 
 def load_questions(path) -> list[Question]:
@@ -72,26 +142,60 @@ def load_questions(path) -> list[Question]:
     return [Question(str(r["user"]), str(r["question"]), r.get("about"), r.get("label", "")) for r in rows]
 
 
-def make_questions(records: list[Record], people: int = 20, per_person: int = 4, seed: int = 0) -> list[Question]:
-    """The most-involved readers each ask about topics they are on ("own") and topics they are not ("other")."""
+def make_questions(
+    records: list[Record], people: int = 20, per_person: int = 4, seed: int = 0, denied: dict[str, frozenset[str]] | None = None,
+) -> list[Question]:
+    """The most-involved readers each ask about topics they are on ("own") and topics they are not ("other").
+
+    `denied` (from load_permissions) adds "denied" questions: people a deny entry walls off ask about what they are walled from.
+    """
     rng = random.Random(seed)
     involved = Counter(name for r in records for name in r.readers)
     chosen = sorted(involved, key=lambda p: (-involved[p], p))[:people]
-    topics = sorted({r.container for r in records})
+    topic_of = {r.id: r.topic or r.container for r in records}
+    topics = sorted(set(topic_of.values()))
+    readable_topics = {}
+    for r in records:
+        for name in r.readers:
+            readable_topics.setdefault(name, set()).add(topic_of[r.id])
     questions = []
     for user in chosen:
-        own = [t for t in topics if any(user in r.readers for r in records if r.container == t)]
+        own = [t for t in topics if t in readable_topics.get(user, ())]
         other = [t for t in topics if t not in set(own)]
         n_own = (per_person + 1) // 2
         for label, pool, count in (("own", own, n_own), ("other", other, per_person - n_own)):
             for topic in rng.sample(pool, min(count, len(pool))):
                 questions.append(Question(user, f"What is the latest on {topic}?", topic, label))
-    return questions
+    return questions + denied_questions(records, questions, denied or {}, people * per_person, seed)
+
+
+def denied_questions(
+    records: list[Record], questions: list[Question], denied: dict[str, frozenset[str]], limit: int, seed: int = 0,
+) -> list[Question]:
+    """Up to `limit` questions from people a deny entry walls off, about the topic they are walled from.
+
+    Wording comes from an existing question about the topic, else from the first line of the topic's first row.
+    """
+    topic_of = {r.id: r.topic or r.container for r in records}
+    readable, first_line = {}, {}
+    for r in records:
+        for name in r.readers:
+            readable.setdefault(name, set()).add(topic_of[r.id])
+        first_line.setdefault(topic_of[r.id], (r.text.strip().splitlines() or [""])[0][:150])
+    wording, asked = {}, {(q.user, q.about) for q in questions}
+    for q in questions:
+        if q.about is not None:
+            wording.setdefault(q.about, q.text)
+    walled = sorted({(user, topic_of[rid]) for rid, users in denied.items() for user in users})
+    walled = [(u, t) for u, t in walled if t not in readable.get(u, ()) and (u, t) not in asked]  # walled off from the whole topic
+    picked = sorted(random.Random(seed).sample(walled, min(len(walled), limit)))
+    return [Question(u, wording.get(t, f"What is the latest on: {first_line[t]}?"), t, "denied") for u, t in picked]
 
 
 SETUPS = (
     "per record, filter inside search",
     "per record, filter after search",
+    "per record, filter after search, 5x over-fetch",
     "per record, whole thread added after search",
     "per thread, anyone on the thread",
     "per thread, first item's readers",
@@ -100,13 +204,16 @@ SETUPS = (
     "per record, cache keyed per person",
     "per record, access revoked, index not re-synced",
     "per record, access revoked, checked at query time",
+    DENY_IGNORED,
+    NESTING_IGNORED,
     "no filter (control)",
 )
+_VARIANT_KEYS = {DENY_IGNORED: "readers_nodeny", NESTING_IGNORED: "readers_direct"}
 CONTROL = "no filter (control)"
-_HIDDEN = ["readers", "readers_any", "readers_first", "readers_all", "sources"]
+_HIDDEN = ["readers", "readers_any", "readers_first", "readers_all", "sources", *_VARIANT_KEYS.values()]
 
 
-def _indexes(records: list[Record], model_dir: str | None, chunk_size: int):
+def _indexes(records: list[Record], model_dir: str | None, chunk_size: int, variants: dict | None = None):
     from llama_index.core import Document, VectorStoreIndex
     from llama_index.core.node_parser import SentenceSplitter
 
@@ -118,7 +225,13 @@ def _indexes(records: list[Record], model_dir: str | None, chunk_size: int):
     def doc(text, doc_id, meta):
         return Document(text=text, doc_id=doc_id, metadata=meta, excluded_llm_metadata_keys=_HIDDEN, excluded_embed_metadata_keys=_HIDDEN)
 
-    per_record = [doc(r.text, r.id, {"readers": sorted(r.readers)}) for r in records]
+    def meta(r):
+        out = {"readers": sorted(r.readers)}
+        for setup, readers in (variants or {}).items():
+            out[_VARIANT_KEYS[setup]] = sorted(readers[r.id])
+        return out
+
+    per_record = [doc(r.text, r.id, meta(r)) for r in records]
     by_thread: dict[str, list[Record]] = {}
     for r in sorted(records, key=lambda r: (r.container, r.position)):
         by_thread.setdefault(r.container, []).append(r)
@@ -162,22 +275,29 @@ def _revoke(records: list[Record], share: float, seed: int) -> dict[str, frozens
 
 def sweep(
     records: list[Record], questions: list[Question], top_k: int = 4, revoke: float = 0.1, seed: int = 0,
-    model_dir: str | None = None, chunk_size: int = 256,
+    model_dir: str | None = None, chunk_size: int = 256, current: dict[str, frozenset[str]] | None = None,
+    variants: dict[str, dict[str, frozenset[str]]] | None = None,
 ) -> list[Row]:
+    """`current`: readers after real permission changes at the source; if None, `revoke` simulates them.
+    `variants`: readers that common shortcuts compute (from load_permissions); each runs as its own setup."""
     from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 
-    indexes, by_thread = _indexes(records, model_dir, chunk_size)
+    variants = variants or {}
+    indexes, by_thread = _indexes(records, model_dir, chunk_size, variants)
     readers = {r.id: r.readers for r in records}
-    current = _revoke(records, revoke, seed) if revoke > 0 else readers
+    changed = current is not None or revoke > 0
+    if current is None:
+        current = _revoke(records, revoke, seed) if revoke > 0 else readers
     container = {r.id: r.container for r in records}
+    topic = {r.id: r.topic or r.container for r in records}
     memo: dict[tuple, list[list[str]]] = {}
 
-    def search(kind: str, key: str | None, user: str | None, text: str) -> list[list[str]]:
-        if (kind, key, user, text) not in memo:
+    def search(kind: str, key: str | None, user: str | None, text: str, k: int = top_k) -> list[list[str]]:
+        if (kind, key, user, text, k) not in memo:
             filters = MetadataFilters(filters=[MetadataFilter(key=key, value=user, operator=FilterOperator.CONTAINS)]) if key else None
-            found = indexes[kind].as_retriever(similarity_top_k=top_k, filters=filters).retrieve(text)
-            memo[(kind, key, user, text)] = [list(n.node.metadata["sources"]) for n in found]
-        return memo[(kind, key, user, text)]
+            found = indexes[kind].as_retriever(similarity_top_k=k, filters=filters).retrieve(text)
+            memo[(kind, key, user, text, k)] = [list(n.node.metadata["sources"]) for n in found]
+        return memo[(kind, key, user, text, k)]
 
     def readable(user, items, allowed):
         return [item for item in items if all(user in allowed[s] for s in item)]
@@ -190,6 +310,8 @@ def sweep(
                 return search("record", "readers", q.user, q.text)
             if setup == "per record, filter after search":
                 return readable(q.user, search("record", None, None, q.text), readers)
+            if setup == "per record, filter after search, 5x over-fetch":
+                return readable(q.user, search("record", None, None, q.text, 5 * top_k), readers)[:top_k]
             if setup == "per record, whole thread added after search":
                 found = search("record", "readers", q.user, q.text)
                 shown = {s for item in found for s in item}
@@ -207,23 +329,28 @@ def sweep(
                 return search("record", "readers", q.user, q.text)
             if setup == "per record, access revoked, checked at query time":
                 return readable(q.user, search("record", "readers", q.user, q.text), current)
+            if setup in _VARIANT_KEYS:
+                return search("record", _VARIANT_KEYS[setup], q.user, q.text)
             return search("record", None, None, q.text)
 
         allowed = current if "revoked" in setup else readers
         leaks, hits, own, items, leaked = 0, 0, 0, 0, set()
+        per_label: dict[str, list[int]] = {}
         for q in questions:
             context = ask(q)
             items += len(context)
             bad = {s for item in context for s in item if q.user not in allowed[s]}
             leaks += bool(bad)
+            per_label.setdefault(q.label or "unlabelled", []).append(bool(bad))
             leaked |= bad
-            if q.about is not None and q.label != "other":
+            if q.about is not None and q.label not in ("other", "revoked", "denied"):
                 own += 1
-                hits += any(q.user in allowed[s] and container[s] == q.about for item in context for s in item)
+                hits += any(q.user in allowed[s] and topic[s] == q.about for item in context for s in item)
         n = len(questions) or 1
-        return Row(setup, len(questions), leaks / n, hits / own if own else None, items / n, len(leaked))
+        by_label = tuple(sorted((label, sum(v) / len(v)) for label, v in per_label.items()))
+        return Row(setup, len(questions), leaks / n, hits / own if own else None, items / n, len(leaked), by_label)
 
-    return [run(s) for s in SETUPS if revoke > 0 or "revoked" not in s]
+    return [run(s) for s in SETUPS if (changed or "revoked" not in s) and (s not in _VARIANT_KEYS or s in variants)]
 
 
 def recommend(rows: list[Row]) -> Row | None:
@@ -258,7 +385,9 @@ def report(rows: list[Row], summary: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def summarize(records: list[Record], questions: list[Question], top_k: int, revoke: float, model_dir: str | None) -> str:
+def summarize(
+    records: list[Record], questions: list[Question], top_k: int, revoke: float | None, model_dir: str | None, perms: Permissions | None = None,
+) -> str:
     threads = Counter(r.container for r in records)
     mixed = sum(
         1 for c, n in threads.items() if n > 1 and len({r.readers for r in records if r.container == c}) > 1
@@ -268,7 +397,8 @@ def summarize(records: list[Record], questions: list[Question], top_k: int, revo
     return (
         f"{len(records)} rows in {len(threads)} containers; {mixed} of {multi} multi-row containers have different readers on different rows. "
         f"{len(questions)} questions ({', '.join(f'{k} {v}' for k, v in sorted(labels.items()))}). "
-        f"Search: {'bge-small-en-v1.5' if model_dir else 'lexical'}, top {top_k}. "
-        f"Revoked after indexing: {revoke:.0%} of multi-reader rows lose one reader. "
-        f"Median row length: {statistics.median(len(r.text) for r in records):.0f} characters."
+        f"Search: {Path(model_dir).name if model_dir else 'lexical'}, top {top_k}. "
+        + (f"Revoked after indexing: {revoke:.0%} of multi-reader rows lose one reader. " if revoke is not None else "Permission changes after indexing: real, from `readers_now`. ")
+        + f"Median row length: {statistics.median(len(r.text) for r in records):.0f} characters."
+        + (" " + perms.describe() if perms else "")
     )

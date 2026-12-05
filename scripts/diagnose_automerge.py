@@ -2,8 +2,8 @@
 
 from llama_index.core.schema import NodeRelationship
 
-import contextfence as cf
-from contextfence.adapters.llamaindex import LlamaIndexAdapter
+import rpcheck as cf
+from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
 for size, top_k in [(128, 4), (128, 12), (256, 4), (256, 12)]:
     load = cf.support_desk(orgs=2, tickets_per_org=12, queries_per_org=8, seed=3)

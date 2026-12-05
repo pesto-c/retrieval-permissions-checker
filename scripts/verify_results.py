@@ -6,8 +6,8 @@ import re
 
 from run_matrix import OUT, one
 
-import contextfence as cf
-from contextfence.adapters.llamaindex import LlamaIndexAdapter
+import rpcheck as cf
+from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
 
 def show_one_leak():

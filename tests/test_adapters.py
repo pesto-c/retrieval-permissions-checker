@@ -2,9 +2,9 @@
 
 import pytest
 
-import contextfence as cf
-from contextfence.adapters.haystack import HaystackAdapter
-from contextfence.adapters.llamaindex import LlamaIndexAdapter
+import rpcheck as cf
+from rpcheck.adapters.haystack import HaystackAdapter
+from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
 LOAD = cf.support_desk(orgs=2, tickets_per_org=12, queries_per_org=8, seed=3)
 P, L = cf.Verdict.PASS, cf.Verdict.LEAK

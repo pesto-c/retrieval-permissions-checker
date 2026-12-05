@@ -562,7 +562,7 @@ wheels = [
 ]
 
 [[package]]
-name = "contextfence"
+name = "retrieval-permissions-checker"
 version = "0.2.0.dev0"
 source = { editable = "." }
 

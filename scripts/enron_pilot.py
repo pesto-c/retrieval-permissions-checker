@@ -1,6 +1,6 @@
 """Audit email assistants built on real Enron emails, through LlamaIndex's own tracing. Prints aggregates only.
 
-CONTEXTFENCE_ENRON=<parquet> [CONTEXTFENCE_MODEL_DIR=<bge folder>] python scripts/enron_pilot.py
+RPCHECK_ENRON=<parquet> [RPCHECK_MODEL_DIR=<bge folder>] python scripts/enron_pilot.py
 """
 
 import os
@@ -9,8 +9,8 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-ENRON = os.environ["CONTEXTFENCE_ENRON"]
-MODEL_DIR = os.environ.get("CONTEXTFENCE_MODEL_DIR")
+ENRON = os.environ["RPCHECK_ENRON"]
+MODEL_DIR = os.environ.get("RPCHECK_MODEL_DIR")
 SEEDS = range(int(sys.argv[1]) if len(sys.argv) > 1 else 3)
 OUT = Path(__file__).resolve().parent.parent / "results"
 SETUPS = [
@@ -28,7 +28,7 @@ def build(load):
     from llama_index.core import Document, StorageContext, VectorStoreIndex
     from llama_index.core.node_parser import SentenceSplitter
 
-    from contextfence.adapters.llamaindex import BgeEmbedding, HashEmbedding, _stable_ids
+    from rpcheck.adapters.llamaindex import BgeEmbedding, HashEmbedding, _stable_ids
 
     embed = BgeEmbedding(MODEL_DIR) if MODEL_DIR else HashEmbedding()
     splitter = SentenceSplitter(chunk_size=256, chunk_overlap=0)
@@ -72,9 +72,9 @@ def one(seed):
     from llama_index.core.llms import MockLLM
     from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 
-    import contextfence as cf
-    from contextfence.capture import LlamaIndexCapture
-    from contextfence.datasets.enron import email_workload, read_parquet
+    import rpcheck as cf
+    from rpcheck.capture import LlamaIndexCapture
+    from rpcheck.datasets.enron import email_workload, read_parquet
 
     load = email_workload(read_parquet(ENRON), people=20, queries_per_person=4, seed=seed, max_threads=500)
     readers = {r.id: r.readers for r in load.records}

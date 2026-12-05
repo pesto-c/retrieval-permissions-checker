@@ -1,16 +1,16 @@
-"""Real model tests. Set CONTEXTFENCE_MODEL_DIR to a downloaded bge-small-en-v1.5 folder (onnx/model.onnx, tokenizer.json)."""
+"""Real model tests. Set RPCHECK_MODEL_DIR to a downloaded bge-small-en-v1.5 folder (onnx/model.onnx, tokenizer.json)."""
 
 import os
 
 import pytest
 
-MODEL_DIR = os.environ.get("CONTEXTFENCE_MODEL_DIR")
-pytestmark = pytest.mark.skipif(not MODEL_DIR, reason="CONTEXTFENCE_MODEL_DIR not set")
+MODEL_DIR = os.environ.get("RPCHECK_MODEL_DIR")
+pytestmark = pytest.mark.skipif(not MODEL_DIR, reason="RPCHECK_MODEL_DIR not set")
 
 
 @pytest.fixture(scope="module")
 def model():
-    from contextfence.embeddings import BgeOnnx
+    from rpcheck.embeddings import BgeOnnx
 
     return BgeOnnx(MODEL_DIR)
 
@@ -60,9 +60,9 @@ L, P = "LEAK", "PASS"
     ],
 )
 def test_verdicts_with_real_embedding_search(framework, ingestion, retrieval, verdict):
-    import contextfence as cf
-    from contextfence.adapters.haystack import HaystackAdapter
-    from contextfence.adapters.llamaindex import LlamaIndexAdapter
+    import rpcheck as cf
+    from rpcheck.adapters.haystack import HaystackAdapter
+    from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
     make = LlamaIndexAdapter if framework == "llama-index" else HaystackAdapter
     adapter = make(ingestion, retrieval, search="bge", model_dir=MODEL_DIR)
@@ -71,7 +71,7 @@ def test_verdicts_with_real_embedding_search(framework, ingestion, retrieval, ve
 
 
 def test_bge_search_needs_a_model_folder():
-    from contextfence.adapters.llamaindex import LlamaIndexAdapter
+    from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
     with pytest.raises(ValueError):
         LlamaIndexAdapter("per_record", "plain", search="bge")

@@ -1,8 +1,9 @@
-"""Offline sentence embeddings with BAAI/bge-small-en-v1.5 (ONNX export, CLS pooling, unit length).
+"""Offline sentence embeddings with BAAI/bge-small-en-v1.5 or bge-base-en-v1.5 (ONNX export, CLS pooling, unit length).
 
 Planted markers are removed before embedding, so they never influence which chunks are found.
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -20,11 +21,11 @@ class BgeOnnx:
         self.tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
         self.tokenizer.enable_truncation(512)
         options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = 1  # one thread per process; the matrix runs several processes
+        options.intra_op_num_threads = int(os.environ.get("RPCHECK_THREADS", "1"))  # default one per process; runs go in parallel
         self.session = onnxruntime.InferenceSession(str(root / "onnx" / "model.onnx"), options, providers=["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.session.get_inputs()}
         self.batch_size = batch_size
-        self.cache: dict[str, list[float]] = {}
+        self.cache: dict[str, np.ndarray] = {}  # float32 vectors, so long runs stay small in memory
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         clean = [MARKER.sub("", t).strip() for t in texts]
@@ -33,7 +34,7 @@ class BgeOnnx:
             batch = missing[start : start + self.batch_size]
             for text, vector in zip(batch, self._run(batch)):
                 self.cache[text] = vector
-        return [self.cache[t] for t in clean]
+        return [self.cache[t].tolist() for t in clean]
 
     def embed_query(self, text: str) -> list[float]:
         return self.embed([QUERY_PREFIX + text])[0]
@@ -50,7 +51,7 @@ class BgeOnnx:
         hidden = self.session.run(None, {k: v for k, v in feed.items() if k in self.inputs})[0]
         cls = hidden[:, 0, :]
         cls = cls / np.linalg.norm(cls, axis=1, keepdims=True)
-        return cls.astype(float).tolist()
+        return list(cls.astype(np.float32))
 
 
 _SHARED: dict[str, BgeOnnx] = {}

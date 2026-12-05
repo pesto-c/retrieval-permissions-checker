@@ -1,0 +1,28 @@
+# RetrievalPermissionsChecker
+
+> Tests whether a RAG pipeline passes the model documents a user isn't allowed to see. Python package `retrieval-permissions-checker`, import and CLI `rpcheck`. It traces what reaches the model in LlamaIndex and Haystack, compares 14 common pipeline designs on your own data, and resolves messy permissions: deny rules, nested groups, everyone/guests, and unknown names, which grant nobody.
+
+Key facts, measured on public legal, security and support data over 10 seeds:
+- Filtering inside the search with one document per permission unit leaked 0% in all 200 runs.
+- Merged chunks readable by anyone in the unit leaked on 61–97% of questions.
+- Filters that ignore deny rules gave walled-off people the walled document on 92–100% of their questions.
+- Stale indexes served documents to people removed in the source; checking at query time fixed it.
+
+## Docs
+
+- [Home](https://pesto-c.github.io/retrieval-permissions-checker/): what it does and the headline results
+- [Test permissions in a LlamaIndex RAG app](https://pesto-c.github.io/retrieval-permissions-checker/guides/llamaindex-permissions/): audit_pipeline and LlamaIndexCapture example
+- [Deny rules and metadata filters](https://pesto-c.github.io/retrieval-permissions-checker/guides/deny-rules/)
+- [Ethical walls in legal AI retrieval](https://pesto-c.github.io/retrieval-permissions-checker/guides/ethical-walls/)
+- [Stale permissions after revocation](https://pesto-c.github.io/retrieval-permissions-checker/guides/stale-permissions/)
+- [Permissions input format](https://pesto-c.github.io/retrieval-permissions-checker/permissions/): readers, deny, readers_now, groups.json with $people and $guests
+
+## Results
+
+- [Robustness: seeds, search models, clean vs messy permissions](https://pesto-c.github.io/retrieval-permissions-checker/robustness/)
+- [Legal, security and consumer field results](https://pesto-c.github.io/retrieval-permissions-checker/fields/)
+
+## Optional
+
+- [Source code](https://github.com/pesto-c/retrieval-permissions-checker)
+- [Data sources, pinned versions and checksums](https://github.com/pesto-c/retrieval-permissions-checker/blob/main/DATA.md)

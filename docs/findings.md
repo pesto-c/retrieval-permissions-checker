@@ -77,7 +77,7 @@ Four chunks, tagged `public`, `internal`, `Internal`, and one with no tag. `scri
 
 **Use allow-lists.** Deny-lists let through a differently capitalised tag in all three, and untagged chunks depending on the store and how the filter is written.
 
-## Faults found in contextfence itself
+## Faults found in rpcheck itself
 
 | Fault | Effect | Fix |
 |---|---|---|
@@ -106,7 +106,7 @@ After the fixes, repeated full runs of all 530 gave identical verdicts and count
 
 ## v0.2: permission changes, caches, exposure, audit
 
-Results in `results/v02.md` (5 seeds, lexical and real-model search, two identical runs). Write-up with sources: `../reports/contextfence revamp research.md`.
+Results in `results/v02.md` (5 seeds, lexical and real-model search, two identical runs). Write-up with sources: `../reports/rpcheck revamp research.md`.
 
 - Without a sync, about a quarter of queries leaked after 10% of public comments were redacted or deleted (25–29%). A full re-index or a query-time check: 0%.
 - A cache keyed only on the question leaked 26% before any change. Keyed on question and person, and cleared on change: 0%. Not cleared on change: 25–29%.

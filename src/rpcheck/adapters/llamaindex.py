@@ -3,6 +3,7 @@
 import hashlib
 import math
 import re
+from pathlib import Path
 
 from llama_index.core import Document, StorageContext, VectorStoreIndex
 from llama_index.core.embeddings import BaseEmbedding
@@ -29,7 +30,9 @@ class HashEmbedding(BaseEmbedding):
         vector = [0.0] * self.dim
         for word in re.findall(r"[a-z]+", re.sub(r"cf[0-9a-f]{12}", " ", text.lower())):
             vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % self.dim] += 1.0
-        length = math.sqrt(sum(v * v for v in vector)) or 1.0
+        if not any(vector):
+            vector[0] = 1.0  # text with no words (numbers, symbols): a zero vector would make cosine scores NaN and break ranking
+        length = math.sqrt(sum(v * v for v in vector))
         return [v / length for v in vector]
 
     def _get_text_embedding(self, text: str) -> list[float]:
@@ -43,12 +46,12 @@ class HashEmbedding(BaseEmbedding):
 
 
 class BgeEmbedding(BaseEmbedding):
-    """LlamaIndex wrapper around the shared offline bge-small-en-v1.5 model."""
+    """LlamaIndex wrapper around a shared offline bge model (small or base, v1.5)."""
 
     _model: object = PrivateAttr()
 
     def __init__(self, model_dir: str, **kwargs):
-        super().__init__(model_name="BAAI/bge-small-en-v1.5", embed_batch_size=64, **kwargs)
+        super().__init__(model_name=f"BAAI/{Path(model_dir).name}", embed_batch_size=64, **kwargs)
         from ..embeddings import shared
 
         self._model = shared(model_dir)

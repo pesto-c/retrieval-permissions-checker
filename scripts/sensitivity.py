@@ -2,9 +2,9 @@
 
 import statistics
 
-import contextfence as cf
-from contextfence.adapters.haystack import HaystackAdapter
-from contextfence.adapters.llamaindex import LlamaIndexAdapter
+import rpcheck as cf
+from rpcheck.adapters.haystack import HaystackAdapter
+from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
 SETUPS = {
     "llama-index tagged tickets + prev/next (top_k 5)": lambda: LlamaIndexAdapter("container_tagged", "prev_next", top_k=5),

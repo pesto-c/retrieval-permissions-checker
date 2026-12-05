@@ -6,10 +6,10 @@ from enron_pilot import build
 from llama_index.core.llms import MockLLM
 from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 
-from contextfence.capture import LlamaIndexCapture
-from contextfence.datasets.enron import email_workload, read_parquet
+from rpcheck.capture import LlamaIndexCapture
+from rpcheck.datasets.enron import email_workload, read_parquet
 
-load = email_workload(read_parquet(os.environ["CONTEXTFENCE_ENRON"]), people=20, queries_per_person=4, seed=0, max_threads=500)
+load = email_workload(read_parquet(os.environ["RPCHECK_ENRON"]), people=20, queries_per_person=4, seed=0, max_threads=500)
 readers = {r.id: r.readers for r in load.records}
 text = {r.id: r.text for r in load.records}
 index, _ = build(load)["thread"]

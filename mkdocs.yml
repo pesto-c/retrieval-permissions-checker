@@ -1,0 +1,28 @@
+site_name: RetrievalPermissionsChecker
+site_description: Test whether your RAG pipeline hands the model documents a user isn't allowed to see.
+repo_url: https://github.com/pesto-c/retrieval-permissions-checker
+repo_name: retrieval-permissions-checker
+docs_dir: docs
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+markdown_extensions:
+  - tables
+  - admonition
+  - toc:
+      permalink: true
+nav:
+  - Home: index.md
+  - Guides:
+      - Test permissions in a LlamaIndex RAG app: guides/llamaindex-permissions.md
+      - Do metadata filters handle deny rules?: guides/deny-rules.md
+      - Ethical walls in legal AI retrieval: guides/ethical-walls.md
+      - Stale permissions after access is revoked: guides/stale-permissions.md
+  - Results:
+      - Robustness (seeds, models, messy permissions): robustness.md
+      - Legal, security and consumer data: fields.md
+      - Enron pilot: findings.md
+  - Reference:
+      - Permissions input: permissions.md

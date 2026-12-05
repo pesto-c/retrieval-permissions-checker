@@ -1,4 +1,4 @@
-"""Write one seed's Enron sample as contextfence JSONL (keep the output outside the project: it holds email text).
+"""Write one seed's Enron sample as rpcheck JSONL (keep the output outside the project: it holds email text).
 
 python scripts/export_enron_jsonl.py <parquet> <out.jsonl> [seed]
 """
@@ -6,7 +6,7 @@ python scripts/export_enron_jsonl.py <parquet> <out.jsonl> [seed]
 import json
 import sys
 
-from contextfence.datasets.enron import email_workload, read_parquet
+from rpcheck.datasets.enron import email_workload, read_parquet
 
 parquet, out = sys.argv[1], sys.argv[2]
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 0

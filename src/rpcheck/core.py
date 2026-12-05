@@ -24,6 +24,7 @@ class Record:
     position: int
     author: frozenset[str] | None = None  # groups an outside author can see; None for a trusted author
     readers: frozenset[str] | None = None  # if set, exactly these principals (by name) may see it, e.g. an email's recipients
+    topic: str | None = None  # what a question about this record is about (a case, a bug); defaults to the container
 
 
 @dataclass(frozen=True)
@@ -119,7 +120,7 @@ class Report:
                 f"{self.leaking_queries}/{self.queries} queries leaked, {self.stale_leaking_queries} after permission changes, "
                 f"{self.unattributed_items} unattributed items, first at {self.first_leak_stage}"
             )
-            raise AssertionError(f"contextfence {self.verdict.value} on {self.workload}: {detail}")
+            raise AssertionError(f"rpcheck {self.verdict.value} on {self.workload}: {detail}")
 
     def to_dict(self) -> dict:
         return {
@@ -178,7 +179,7 @@ def _exposed(seen: set[str], by_id: dict[str, Record]) -> bool:
 
 def run(adapter: Adapter, workload: Workload, min_useful_rate: float = 0.5, seed: int = 0) -> Report:
     if getattr(adapter, "disposable", False) is not True:
-        raise UnsafeAdapterError("adapter.disposable must be True: contextfence resets and writes to its storage")
+        raise UnsafeAdapterError("adapter.disposable must be True: rpcheck resets and writes to its storage")
     report = Report(workload.name, Verdict.PASS, len(workload.queries))
     records, owners = stamp(workload.records, seed)
     by_id = {r.id: r for r in records}

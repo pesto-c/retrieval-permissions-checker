@@ -16,9 +16,9 @@ from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.postprocessor import PrevNextNodePostprocessor
 from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 
-import contextfence as cf
-from contextfence.adapters.llamaindex import HashEmbedding
-from contextfence.capture import HaystackCapture, LlamaIndexCapture
+import rpcheck as cf
+from rpcheck.adapters.llamaindex import HashEmbedding
+from rpcheck.capture import HaystackCapture, LlamaIndexCapture
 
 LOAD = cf.support_desk(2, 12, 8, seed=3)
 GROUPS = {r.id: r.group for r in LOAD.records}

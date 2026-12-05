@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from contextfence.sweep import Question, load_data, load_questions, make_questions, sweep
+from rpcheck.sweep import Question, load_data, load_questions, make_questions, sweep
 
 ROWS = [
     {"id": "e1", "text": "Budget plan: the Q3 numbers are ready for review.", "readers": ["a", "b"], "container": "budget plan"},
@@ -109,7 +109,7 @@ def test_sweep_is_repeatable(tmp_path):
 
 
 def test_cli_writes_a_report_and_recommends_a_safe_setup(tmp_path):
-    from contextfence.cli import main
+    from rpcheck.cli import main
 
     out = tmp_path / "report.md"
     assert main(["sweep", str(write_jsonl(tmp_path)), "--people", "3", "--top-k", "2", "--out", str(out)]) == 0
@@ -118,7 +118,7 @@ def test_cli_writes_a_report_and_recommends_a_safe_setup(tmp_path):
 
 
 def test_cli_check_fails_when_the_chosen_setup_leaks(tmp_path):
-    from contextfence.cli import main
+    from rpcheck.cli import main
 
     data = str(write_jsonl(tmp_path))
     assert main(["sweep", data, "--people", "3", "--top-k", "2", "--check", "per thread, anyone on the thread"]) == 1
@@ -126,12 +126,44 @@ def test_cli_check_fails_when_the_chosen_setup_leaks(tmp_path):
 
 
 def test_cli_reads_settings_from_a_toml_config(tmp_path):
-    from contextfence.cli import main
+    from rpcheck.cli import main
 
-    config = tmp_path / "contextfence.toml"
+    config = tmp_path / "rpcheck.toml"
     config.write_text(f'data = "{write_jsonl(tmp_path).as_posix()}"\npeople = 3\ntop_k = 2\ncheck = "per record, filter inside search"\n', encoding="utf-8")
     assert main(["sweep", "--config", str(config)]) == 0
 
 
 def test_adding_the_rest_of_the_thread_after_search_leaks(result):
     assert result["per record, whole thread added after search"].leak_rate == 1
+
+
+def test_topic_can_differ_from_the_merge_unit(tmp_path):
+    rows = [
+        {"id": "c1", "text": "Bug one crashes the parser.", "readers": ["a"], "container": "parser", "topic": "bug1"},
+        {"id": "c2", "text": "Bug two leaks memory in the parser.", "readers": ["b"], "container": "parser", "topic": "bug2"},
+    ]
+    records = load_data(write_jsonl(tmp_path, rows))
+    assert [r.topic for r in records] == ["bug1", "bug2"]
+    questions = make_questions(records, people=2, per_person=2, seed=0)
+    assert {q.about for q in questions} == {"bug1", "bug2"}
+    rows_out = {r.setup: r for r in sweep(records, [Question("a", "parser crash", "bug1", "own")], top_k=1, revoke=0.0)}
+    assert rows_out["per record, filter inside search"].on_topic == 1
+
+
+def test_real_permission_changes_replace_the_simulated_ones(tmp_path):
+    from rpcheck.sweep import load_readers_now
+
+    rows = [dict(r) for r in ROWS]
+    rows[0]["readers_now"] = ["a"]  # b was removed from e1 after indexing
+    path = write_jsonl(tmp_path, rows)
+    records, now = load_data(path), load_readers_now(path)
+    assert now["e1"] == {"a"} and now["e2"] == {"a", "c"}
+    questions = [Question("b", "What is the latest on budget plan?", "budget plan", "own")]
+    out = {r.setup: r for r in sweep(records, questions, top_k=2, revoke=0.0, current=now)}
+    assert out["per record, access revoked, index not re-synced"].leak_rate == 1
+    assert out["per record, access revoked, checked at query time"].leak_rate == 0
+
+
+def test_over_fetching_before_an_after_search_filter_recovers_context(result):
+    plain, wide = result["per record, filter after search"], result["per record, filter after search, 5x over-fetch"]
+    assert wide.leak_rate == 0 and wide.items > plain.items

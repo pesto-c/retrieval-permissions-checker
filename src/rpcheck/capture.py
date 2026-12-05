@@ -67,7 +67,7 @@ class LlamaIndexCapture(_Capture):
         class Spans(BaseSpanHandler[Any]):
             @classmethod
             def class_name(cls) -> str:
-                return "ContextfenceSpans"
+                return "RpcheckSpans"
 
             def new_span(self, id_, bound_args, instance=None, parent_span_id=None, tags=None, **kwargs):
                 nodes = bound_args.arguments.get("nodes")
@@ -83,7 +83,7 @@ class LlamaIndexCapture(_Capture):
         class Events(BaseEventHandler):
             @classmethod
             def class_name(cls) -> str:
-                return "ContextfenceEvents"
+                return "RpcheckEvents"
 
             def handle(self, event, **kwargs) -> None:
                 if isinstance(event, RetrievalEndEvent) and not capture.stages:

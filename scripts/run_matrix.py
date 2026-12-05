@@ -13,7 +13,7 @@ os.environ["HAYSTACK_TELEMETRY_ENABLED"] = "False"
 
 SEEDS = range(5)
 SEARCH = sys.argv[1] if len(sys.argv) > 1 else "lexical"  # "lexical" or "bge"
-MODEL_DIR = os.environ.get("CONTEXTFENCE_MODEL_DIR")
+MODEL_DIR = os.environ.get("RPCHECK_MODEL_DIR")
 OUT = Path(__file__).resolve().parent.parent / "results"
 
 
@@ -31,14 +31,14 @@ def one(task, search=None):
     (framework, shape, retrieval, recheck, size, k), seed = task
     search = search or SEARCH
     options = {"search": search, "model_dir": MODEL_DIR} if search == "bge" else {}
-    import contextfence as cf
+    import rpcheck as cf
 
     if framework == "haystack":
-        from contextfence.adapters.haystack import HaystackAdapter
+        from rpcheck.adapters.haystack import HaystackAdapter
 
         adapter = HaystackAdapter(shape, retrieval, top_k=k, split_words=size, **options)
     else:
-        from contextfence.adapters.llamaindex import LlamaIndexAdapter
+        from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
         adapter = LlamaIndexAdapter(shape, retrieval, recheck=recheck, top_k=k, chunk_size=size, **options)
     load = cf.support_desk(orgs=3, tickets_per_org=40, queries_per_org=30, seed=seed)
@@ -71,7 +71,7 @@ def summarize(rows):
 
 if __name__ == "__main__":
     if SEARCH == "bge" and not MODEL_DIR:
-        raise SystemExit("set CONTEXTFENCE_MODEL_DIR to the bge-small-en-v1.5 folder")
+        raise SystemExit("set RPCHECK_MODEL_DIR to the bge-small-en-v1.5 folder")
     per_seed = list(jobs())
     tasks = [(job, seed) for seed in SEEDS for job in per_seed]
     # one seed per worker, so each process embeds a seed's texts once and reuses them

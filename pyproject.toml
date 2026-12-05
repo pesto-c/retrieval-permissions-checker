@@ -1,14 +1,36 @@
 [project]
-name = "contextfence"
+name = "retrieval-permissions-checker"
 version = "0.2.0.dev0"
-description = "Test whether content a caller may not see can reach the model in a retrieval pipeline."
+description = "Test whether your RAG pipeline hands the model documents a user isn't allowed to see."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = []
+authors = [{ name = "pesto-c" }]
+keywords = [
+    "rag", "retrieval-augmented-generation", "llm-security", "access-control", "permissions", "authorization",
+    "data-leakage", "llamaindex", "haystack", "vector-database", "ethical-walls", "acl",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/pesto-c/retrieval-permissions-checker"
+Documentation = "https://pesto-c.github.io/retrieval-permissions-checker/"
+Issues = "https://github.com/pesto-c/retrieval-permissions-checker/issues"
 
 [project.scripts]
-contextfence = "contextfence.cli:main"
+rpcheck = "rpcheck.cli:main"
 
 [project.optional-dependencies]
 llamaindex = ["llama-index-core>=0.14.26,<0.15"]
@@ -23,6 +45,9 @@ stores = [
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rpcheck"]
 
 [build-system]
 requires = ["hatchling"]

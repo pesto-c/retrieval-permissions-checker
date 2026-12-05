@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-import contextfence as cf
+import rpcheck as cf
 
 
 def workload():

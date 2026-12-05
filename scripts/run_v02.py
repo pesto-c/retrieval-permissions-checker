@@ -6,7 +6,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 os.environ["HAYSTACK_TELEMETRY_ENABLED"] = "False"
-MODEL_DIR = os.environ.get("CONTEXTFENCE_MODEL_DIR")
+MODEL_DIR = os.environ.get("RPCHECK_MODEL_DIR")
 SEEDS = range(5)
 OUT = Path(__file__).resolve().parent.parent / "results"
 
@@ -29,9 +29,9 @@ SETUPS = [
 
 
 def build(kind, search, options):
-    from contextfence.adapters.cache import CachedAdapter
-    from contextfence.adapters.haystack import HaystackAdapter
-    from contextfence.adapters.llamaindex import LlamaIndexAdapter
+    from rpcheck.adapters.cache import CachedAdapter
+    from rpcheck.adapters.haystack import HaystackAdapter
+    from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
     model = {"search": search, "model_dir": MODEL_DIR} if search == "bge" else {}
     if kind == "haystack":
@@ -45,7 +45,7 @@ def build(kind, search, options):
 
 def one(task):
     (cls, label, kind, options), search, seed = task
-    import contextfence as cf
+    import rpcheck as cf
 
     load = cf.support_desk(3, 40, 30, seed=seed, revoke_rate=0.1, shared_questions=10)
     report = cf.run(build(kind, search, options), load, seed=seed)
@@ -70,9 +70,9 @@ def _spread(runs):
 
 def audit_rows():
     """Audit mode: how much context can be traced back to a source the permission system knows."""
-    import contextfence as cf
-    from contextfence.adapters.haystack import HaystackAdapter
-    from contextfence.adapters.llamaindex import LlamaIndexAdapter
+    import rpcheck as cf
+    from rpcheck.adapters.haystack import HaystackAdapter
+    from rpcheck.adapters.llamaindex import LlamaIndexAdapter
 
     rows = []
     for name, make in [
