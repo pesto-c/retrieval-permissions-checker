@@ -16,7 +16,7 @@ Legal, security and customer-support data, 10 seeds and 3 search models ([full r
 ## Start
 
 ```bash
-pip install retrieval-permissions-checker
+pip install "git+https://github.com/pesto-c/retrieval-permissions-checker"
 ```
 
 ```bash
