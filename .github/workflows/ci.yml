@@ -11,6 +11,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # NLTK refuses hard-linked data files (CWE-59 check), and uv hard-links packages on Linux by default
+      UV_LINK_MODE: copy
     strategy:
       matrix:
         python: ["3.11", "3.12"]
@@ -19,6 +22,4 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --all-extras --python ${{ matrix.python }}
       - run: uv run ruff check .
-      - name: Fetch tokenizer data LlamaIndex downloads on first use
-        run: uv run python -c "from llama_index.core.node_parser import SentenceSplitter; SentenceSplitter().split_text('Warm up. Two sentences.')"
       - run: uv run pytest -q
