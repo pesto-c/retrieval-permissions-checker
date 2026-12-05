@@ -27,7 +27,7 @@ P, L = cf.Verdict.PASS, cf.Verdict.LEAK
 )
 def test_llamaindex(ingestion, retrieval, recheck, verdict, stage):
     report = cf.run(LlamaIndexAdapter(ingestion, retrieval, recheck=recheck), LOAD)
-    assert (report.verdict, report.first_leak_stage) == (verdict, stage), report.to_dict()
+    assert (report.verdict, report.first_leak_stage) == (verdict, stage), report.error or report.to_dict()
 
 
 @pytest.mark.parametrize(
