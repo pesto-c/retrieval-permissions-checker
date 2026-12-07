@@ -150,7 +150,7 @@ RPCHECK_ENRON=/path/to/train-00000-of-00003.parquet uv run python scripts/enron_
 - Promptfoo's RAG red-team plugins judge the model's output.
 - Authorization services (SpiceDB, OpenFGA, Cerbos) enforce access. This tool tests whether your pipeline honors it.
 
-See [docs/robustness.md](docs/robustness.md) for the robustness study, [docs/findings.md](docs/findings.md) for results and limits, and [docs/fields.md](docs/fields.md) for legal, security and consumer results on real data. Every dataset is pinned and checksummed in [DATA.md](DATA.md).
+See [docs/robustness.md](docs/robustness.md) for the robustness study, [docs/findings.md](docs/findings.md) for results and limits, [docs/fields.md](docs/fields.md) for legal, security and consumer results on real data, and [docs/composite.md](docs/composite.md) for an enterprise test set with real Amazon access groups and revocations. Every dataset is pinned and checksummed in [DATA.md](DATA.md).
 
 Built with an AI coding agent.
 

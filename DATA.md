@@ -10,6 +10,8 @@ Every result in `results/` comes from public data listed here. Each source has a
 | Consumer | [SunidhiSriram/twcs](https://huggingface.co/datasets/SunidhiSriram/twcs), a copy of Kaggle's [Customer Support on Twitter](https://www.kaggle.com/datasets/thoughtvector/customer-support-on-twitter) | `b03fa0a7d338f210f7bae9ff9fdbe0f36d62a8b4` | `twcs.csv` | 516,508,641 B | `cd297fcfa1bf6f99938be242e8e578980bc6d1b96adc8691abec9a39175b03c0` | The copy states none. I believe the Kaggle original is CC BY-NC-SA 4.0, but I have not verified it |
 | Search model | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a` | `onnx/model.onnx`, `tokenizer.json` | 133,093,490 B (model) | `828e1496…` (prefix) | MIT |
 | Search model (robustness) | [BAAI/bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5) | `a5beb1e3e68b9ab74eb54cfd186867f64f240e1a` | `onnx/model.onnx`, `tokenizer.json` | 435,811,539 B (model) | `9bc579acdba21c253c62a9bf866891355a63ffa3442b52c8a37d75b2ccb91848` (model), `d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66` (tokenizer) | MIT |
+| Enterprise (composite): permissions | [UCI Amazon Access Samples](https://archive.ics.uci.edu/dataset/216) (DOI 10.24432/C5JW2K) | UCI static download, archive dated 2023-05-22 | `amazon_access_samples.zip`, unpacked to `amzn-anon-access-samples-2.0.csv` and `amzn-anon-access-samples-history-2.0.csv` | 12,268,663 B (zip) | `d493e3378508b7f3141253c421c2267923fd8ca60ea4088afe72b21b8228d224` (zip) | CC BY 4.0 |
+| Enterprise (composite): documents | [SJChen02/EnterpriseRAG-Bench](https://huggingface.co/datasets/SJChen02/EnterpriseRAG-Bench) (Onyx) | `667ae03b9278afc2d4be7ff6ea543cc562114e0d` | `data/documents/test.parquet`, `data/questions/test.parquet` | 1,409,893,131 B, 408,737 B | `6b0747bf160af9427b12101537d53056ac592ada9831c1a98ae01fa50a8d2a9f`, `e25066f4eff3843dd0f3df0d1348113471e072e75007ffe390a0aa83f2a80af2` | MIT |
 
 Mozilla's bug data keeps changing: comments get added and access lists get edited. A fresh fetch will therefore differ from the snapshot above. Use `fetch_bugzilla.py` with the query it documents, and compare counts rather than bytes. People in that snapshot are stored only as salted hashes.
 
@@ -39,6 +41,20 @@ For the robustness experiment, the second search model:
 
 ```bash
 mkdir -p models/bge-base-en-v1.5/onnx && for f in config.json tokenizer.json onnx/model.onnx; do curl -L -o models/bge-base-en-v1.5/$f https://huggingface.co/BAAI/bge-base-en-v1.5/resolve/a5beb1e3e68b9ab74eb54cfd186867f64f240e1a/$f; done
+```
+
+For the enterprise composite (docs/composite.md). The Amazon archive unpacks to about 4.8 GB:
+
+```bash
+mkdir -p data/amazon data/erb/data/documents data/erb/data/questions
+```
+
+```bash
+curl -L -o data/amazon/amazon_access_samples.zip https://archive.ics.uci.edu/static/public/216/amazon+access+samples.zip && cd data/amazon && unzip amazon_access_samples.zip && tar -xzf amzn-anon-access-samples.tgz && cd ../..
+```
+
+```bash
+for f in documents questions; do curl -L -o data/erb/data/$f/test.parquet https://huggingface.co/datasets/SJChen02/EnterpriseRAG-Bench/resolve/667ae03b9278afc2d4be7ff6ea543cc562114e0d/data/$f/test.parquet; done
 ```
 
 ## How permissions are built (what is real, what is assumed)
@@ -101,6 +117,16 @@ Repeat `run` for each field (`legal`, `security`, `consumer`) and model (`bge-sm
 
 ```bash
 uv run python -I scripts/robustness.py analyze work report.md
+```
+
+**Enterprise composite** (docs/composite.md):
+
+```bash
+uv run python -I scripts/build_composite.py data/amazon data/erb out 0 2010-01-01 3000
+```
+
+```bash
+uv run rpcheck sweep out/composite.jsonl --groups out/composite_groups.json --questions out/composite_questions.jsonl --model-dir models/bge-small-en-v1.5
 ```
 
 The Enron pilot is reproduced with `scripts/enron_pilot.py` (see the README).

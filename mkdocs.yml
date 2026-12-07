@@ -23,6 +23,7 @@ nav:
   - Results:
       - Robustness (seeds, models, messy permissions): robustness.md
       - Legal, security and consumer data: fields.md
+      - Enterprise composite (real Amazon access): composite.md
       - Enron pilot: findings.md
   - Reference:
       - Permissions input: permissions.md
