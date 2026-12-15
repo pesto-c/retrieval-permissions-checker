@@ -6,6 +6,13 @@
 
 RetrievalPermissionsChecker (`rpcheck`) records which documents reach the model for each user and checks each one against who may read it. It works inside LlamaIndex and Haystack without changing your pipeline. Its sweep runs your own documents through 14 common pipeline designs and recommends the safest one that still finds what people ask about. It handles real-world permissions: deny rules, nested groups, everyone/guests, and names it can't resolve, which grant nobody.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/big-picture-dark.svg">
+  <img alt="Current RAG pipeline problem: permission checks exist, but documents still leak around them. Before: in a typical pipeline with a permission filter, Dana's question still hands the AI model a document she is walled off from, because the filter checked a merged chunk rather than each document. After, with rpcheck: it asks questions as many users through your pipeline, unchanged, and reports each gap with its leak rate: merged chunks 61 to 97 of 100, a filter that skips blocks 92 to 100 of 100, an index not re-synced 5 of 5 removed users, a shared cache 4 to 18 of 100. The recommended design leaked 0 times in 200 runs." src="docs/img/big-picture-light.svg" width="100%">
+</picture>
+
+Many pipelines already filter by permission. rpcheck finds where documents slip past that filter on your own data, measures how often, and recommends the design that doesn't leak.
+
 ## What it found
 
 A RAG assistant answers in two steps. First it **searches** your documents, then it **hands the best matches to the AI model** to write the answer. A **leak** in this README means a document the person asking isn't allowed to read was among the documents handed to the model. It counts even if the final answer happens not to quote it: the model has already seen it.
@@ -17,6 +24,11 @@ I tested 14 common ways of building that search step on real public data: court 
 **2. Merging documents into bigger chunks leaked on most questions.** Pipelines often combine related documents into one chunk: all cases from one court in a "precedent folder," all bugs for one product area, all tickets for one brand. If anyone involved in any piece may read the chunk, **61 to 97 of every 100 questions** handed the model something the asker wasn't allowed to see. Merging safely, so only people allowed on *every* piece can read the chunk, stopped the leaks, but then the right document was found for only 21 to 35 of every 100 questions.
 
 **3. Forgetting "blocked" rules leaked almost every time.** Real permissions include blocks, such as a legal *ethical wall*: "this lawyer is on the team, but blocked from this one client." A search filter that checks only who is *allowed* and skips who is *blocked* gave blocked people the very documents they were blocked from on **92 of 100** of their questions in legal data, and **100 of 100** in security data. A testing tool that doesn't understand block rules reports this pipeline as having **zero** leaks.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/search-index-dark.svg">
+  <img alt="Detail: an ethical wall blocks Dana from 4 of the 24 documents in the index. Before: the common setup checks only who is allowed, so one of the four documents handed to the model is the walled-off Acme settlement strategy. After: with blocks applied inside the search, all four are documents she may read." src="docs/img/search-index-light.svg" width="80%">
+</picture>
 
 **4. Removing someone's access didn't stop the search from serving them.** Search indexes copy permissions when they're built. In the real Mozilla data, **5 people were removed from security bugs during July 2024. With an index built on July 1, all 5 could still pull up the bug they'd been removed from.** Re-checking permissions at the moment of each question stopped all 5, with almost no cost: 3.8 documents per question instead of 4.
 
@@ -32,17 +44,32 @@ The companies below are made up. The numbers come from the public-data results a
 
 ### 1. A law firm's AI research assistant
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/law-firm-dark.svg">
+  <img alt="Before: the filter reads only the allowed list, so Dana gets the walled-off Acme strategy. After: the wall is applied first, and the memo is withheld." src="docs/img/law-firm-light.svg" width="80%">
+</picture>
+
 **Before.** The firm puts every matter for a given court into a shared precedent folder and indexes it for its AI assistant. An ethical wall in the document system blocks associate Dana from the Acme matter, because she used to work for Acme's opponent. The AI's search filter only reads the "allowed" list. Dana asks, *"What's our settlement position in the Acme appeal?"* The privileged Acme strategy memo is handed to the model. The firm finds out when the opposing side raises a conflict.
 
 **After.** The firm exports its matters and walls and runs `rpcheck sweep`. The report shows the shared folder leaking on about 97 of 100 questions, and the allowed-only filter giving walled-off lawyers the walled matter on 92 of 100 of theirs. It recommends one document per matter, filtered during the search, with walls resolved first. After the change, the same test shows **0 leaks**, and lawyers still find the right case for about 90 of 100 questions. The firm adds `--check` to its release pipeline, so any future change that reopens the wall fails before it ships, and keeps the report as evidence that the wall held.
 
 ### 2. A security team's AI copilot over its bug tracker
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/security-team-dark.svg">
+  <img alt="Before: the index still lists a removed contractor, so the exploit details reach the model. After: access is checked when the question is asked, and the report is withheld." src="docs/img/security-team-light.svg" width="80%">
+</picture>
+
 **Before.** Engineers ask a copilot about vulnerabilities. Its search index is rebuilt weekly. On Monday, a contractor is removed from an embargoed vulnerability report. On Wednesday they ask the copilot, *"Is the parser crash exploitable?"* The index still lists them as a reader, and the exploit details are handed to the model.
 
 **After.** The team runs `rpcheck sweep` with each report's current access (`readers_now`). The report flags the stale index: in the Mozilla data, everyone removed from a bug could still retrieve it. The team adds a permission check at question time. Stale leaks drop to **0**, the copilot still finds the right report for 98 to 100 of every 100 questions, and it returns 3.8 documents per question instead of 4.
 
 ### 3. A consumer brand's support chatbot
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/support-bot-dark.svg">
+  <img alt="Before: a cache keyed on the question hands Ben Maya's ticket. After: the cache key includes the customer, and only Ben's documents are used." src="docs/img/support-bot-light.svg" width="80%">
+</picture>
 
 **Before.** To give its support bot more context, a brand merges past tickets into one knowledge base per product, and caches answers by question wording. Customer Ben asks, *"Where's my refund?"* The model is handed Maya's ticket, with her order number and address, because she asked the same thing yesterday and her ticket sits in the same product knowledge base.
 
