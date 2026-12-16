@@ -10,16 +10,16 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "docs" / "img"
 
 THEMES = {
-    "light": dict(
-        ink="#1C2733", muted="#5B6675", hair="#D5DAE1", tile="#F2F4F7", tile_edge="#B9C1CC",
-        line="#C9D0D9", ok="#1F6F8B", ok_tint="#E3F0F4", bad="#C2412D", bad_tint="#FBEAE6",
-        gone="#F7F8FA", gone_edge="#D9DEE4", frame="#8A95A3",
-    ),
-    "dark": dict(
-        ink="#E6EDF3", muted="#9AA6B2", hair="#30363D", tile="#1A2129", tile_edge="#46505C",
-        line="#3E4853", ok="#62B5D1", ok_tint="#14303A", bad="#F0846F", bad_tint="#3D1F19",
-        gone="#131920", gone_edge="#46505C", frame="#6E7A87",
-    ),
+    "light": {
+        "ink": "#1C2733", "muted": "#5B6675", "hair": "#D5DAE1", "tile": "#F2F4F7", "tile_edge": "#B9C1CC",
+        "line": "#C9D0D9", "ok": "#1F6F8B", "ok_tint": "#E3F0F4", "bad": "#C2412D", "bad_tint": "#FBEAE6",
+        "gone": "#F7F8FA", "gone_edge": "#D9DEE4", "frame": "#8A95A3",
+    },
+    "dark": {
+        "ink": "#E6EDF3", "muted": "#9AA6B2", "hair": "#30363D", "tile": "#1A2129", "tile_edge": "#46505C",
+        "line": "#3E4853", "ok": "#62B5D1", "ok_tint": "#14303A", "bad": "#F0846F", "bad_tint": "#3D1F19",
+        "gone": "#131920", "gone_edge": "#46505C", "frame": "#6E7A87",
+    },
 }
 
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
@@ -330,7 +330,7 @@ def overview(c):
         for i in range(24):
             x, y = pos[i]
             if i in restricted:
-                st = "gone" if filtered else ("bad" if i in picks else "bad")
+                st = "gone" if filtered else "bad"
             else:
                 st = "ok" if i in picks else "plain"
             doc(cv, x, y, tw, th, st, picked=i in picks)
