@@ -40,7 +40,7 @@ I tested 14 common ways of building that search step on real public data: court 
 
 These results hold across both bge search models (small and base). The ranking of safe and unsafe designs barely moved across the 10 runs. This maps to OWASP's Top 10 for LLM Applications 2025: LLM02 Sensitive Information Disclosure and LLM08 Vector and Embedding Weaknesses. A clean result is evidence for the questions that were asked, not proof that a pipeline is secure.
 
-## Three scenarios, before and after
+## Six scenarios, before and after
 
 The companies below are made up. The numbers come from the public-data results above, so your own results will differ. That's why the tool runs on *your* documents.
 
@@ -76,6 +76,39 @@ The companies below are made up. The numbers come from the public-data results a
 **Before.** To give its support bot more context, a brand merges past tickets into one knowledge base per product, and caches answers by question wording. Customer Ben asks, *"Where's my refund?"* The model is handed Maya's ticket, with her order number and address, because she asked the same thing yesterday and her ticket sits in the same product knowledge base.
 
 **After.** The sweep shows the merged knowledge base leaking on 65 of 100 questions and the shared cache on 7 of 100. The brand switches to one document per ticket, filtered to the customer asking, and adds the customer to the cache key. Leaks drop to **0**, and the bot still finds the customer's own ticket for 97 to 100 of every 100 questions.
+
+### 4. A hospital's chart assistant
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hospital-dark.svg">
+  <img alt="Before: only the visit carries the sensitive label, so the diagnosis record split from it reaches a clinician who doesn't treat the patient. After: the label is copied onto every record, and the diagnosis is withheld." src="docs/img/hospital-light.svg" width="80%">
+</picture>
+
+**Before.** A health system's AI assistant answers questions from patient records stored the way the FHIR healthcare data standard does it: one record per visit, plus one per diagnosis. Addiction treatment is protected by a federal privacy rule (42 CFR Part 2), so the clinic labels those visits as sensitive. The diagnosis records split out of the visit don't carry the label. Dr. Lee, who works at the same health system but doesn't treat Sam, asks, *"Has Sam had alcohol or drug use problems?"* Sam's opioid dependence diagnosis is handed to the model.
+
+**After.** The hospital runs `rpcheck sweep` on its records (tested here with synthetic Synthea patients). The report shows the label gap leaking on 8 of 100 questions when records are split by diagnosis, versus 6 of 100 when records are kept per visit. It also shows that letting anyone on a patient's care team see the whole chart leaks on 69 of 100. The hospital copies the sensitive label onto every record and filters each record during the search. Leaks drop to **0**, and clinicians still find the right record 97 times in 100.
+
+### 5. A security operations copilot over login and USB logs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/security-ops-dark.svg">
+  <img alt="Before: permissions are copied into the index once a quarter, so a person who left still reads their restricted logs. After: access is checked when the question is asked, and only IT admins can read them." src="docs/img/security-ops-light.svg" width="80%">
+</picture>
+
+**Before.** A company's security team lets staff ask a copilot about their own device activity, and restricts the logs of anyone who leaves to IT admins. The copilot's index copies permissions once a quarter. Jordan leaves in March and their logs are restricted. Jordan's account in the copilot still works, so they ask, *"What did I copy to USB drives last week?"* The index still lists them as a reader, and the after-hours USB records are handed to the model.
+
+**After.** The team runs the sweep with each log's current access (`readers_now`) at several re-sync delays (tested here with the CERT insider-threat logs and their real departures). The report turns into a deadline: 2 of 100 questions leak with a monthly re-sync, 14 of 100 with a quarterly one, and 29 of 100 after six months. The team checks access when each question is asked. Leaks drop to **0**, and the copilot still finds the right log 100 times in 100.
+
+### 6. A fintech's complaints assistant
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/fintech-dark.svg">
+  <img alt="Before: one namespace per company with no per-complaint check, so Omar's question pulls up Priya's complaint. After: each complaint is filtered to its consumer and the company's team during the search." src="docs/img/fintech-light.svg" width="80%">
+</picture>
+
+**Before.** A fintech app's AI assistant answers consumers' questions about complaints they've filed. Its vector store keeps one namespace per financial company, a common multi-tenant pattern, and checks nothing inside a namespace. Omar asks, *"What happened with my blocked transfer?"* Priya filed a complaint about the same company last week, and her complaint, with her account details, is handed to the model.
+
+**After.** The sweep runs on the fintech's complaints (tested here with public CFPB complaint data). It shows the namespace-only design leaking on 65 of 100 questions, and an answer cache shared by everyone on 59 of 100. The fintech keeps its namespaces but filters each complaint to its consumer and the company's team during the search, and keys the cache per person. Leaks drop to **0**, and consumers still get their own complaint 100 times in 100.
 
 > **Questions, ideas, or want to try this on your own pipeline?** Reach out: [open an issue](https://github.com/pesto-c/retrieval-permissions-checker/issues/new) or contact me through my GitHub profile, [@pesto-c](https://github.com/pesto-c). I'm happy to help.
 
