@@ -1,0 +1,54 @@
+name: Release
+
+# Publishes to PyPI when a version tag (for example v0.2.0) is pushed.
+# Uses PyPI Trusted Publishing: no API token is stored, and PyPI records that each file was built here.
+# One-time setup on pypi.org: add a "pending publisher" for this repository, workflow release.yml, environment pypi.
+# Actions are pinned to full commit SHAs (comments give the version).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      UV_LINK_MODE: copy
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - name: Tag must match the version in pyproject.toml
+        run: |
+          version=$(uv run --no-project python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - run: uv sync --all-extras --python 3.12
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+      - run: uv build
+      - name: Smoke-test the built wheel in a clean environment
+        run: |
+          uv venv /tmp/smoke --python 3.12
+          uv pip install --python /tmp/smoke/bin/python "$(ls dist/*.whl)[llamaindex]"
+          /tmp/smoke/bin/rpcheck demo
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/retrieval-permissions-checker
+    permissions:
+      id-token: write  # Trusted Publishing; also creates the provenance attestations
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
