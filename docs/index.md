@@ -16,12 +16,26 @@ Legal, security and customer-support data, 10 seeds and 3 search models ([full r
 ## Start
 
 ```bash
-pip install "git+https://github.com/pesto-c/retrieval-permissions-checker"
+pip install "retrieval-permissions-checker[llamaindex] @ git+https://github.com/pesto-c/retrieval-permissions-checker"
+```
+
+See it work first on a small made-up law firm. It takes under a minute and needs no data, account or API key:
+
+```bash
+rpcheck demo
+```
+
+Then check your own export for lost permissions, and run the sweep:
+
+```bash
+rpcheck validate my_docs.jsonl --groups groups.json
 ```
 
 ```bash
 rpcheck sweep my_docs.jsonl --groups groups.json --out report.md
 ```
+
+Add `--json results.json` for other tools, or `--junit rpcheck.xml` for CI test dashboards. Your documents stay on your machine: rpcheck makes no network calls of its own and reports never include document text. The first sweep downloads one public tokenizer file; see [what rpcheck sends and stores](privacy.md) for details and offline use.
 
 ## Guides
 

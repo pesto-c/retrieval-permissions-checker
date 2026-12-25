@@ -395,18 +395,43 @@ def sweep(
     return [run(s) for s in (*SETUPS, *extra) if (changed or "revoked" not in s) and (s not in _VARIANT_KEYS or s in variants)]
 
 
+def check_input(records: list[Record], perms: Permissions) -> list[str]:
+    """Signs that an export lost permissions, so a clean result would mean less than it seems.
+
+    Common causes: an API that hides inherited permissions, a user token that sees only its own access,
+    or groups that were flattened or deleted. Needs no search library.
+    """
+    warnings = []
+    n = len(records)
+    nobody = sum(1 for r in records if not r.readers)
+    if nobody:
+        warnings.append(
+            f"{nobody} of {n} rows can be read by nobody. If that's wrong, the export probably missed inherited "
+            "permissions or read them with a token that sees only its own access."
+        )
+    if perms.unknown:
+        top = ", ".join(f"{name} ({count} rows)" for name, count in perms.unknown.most_common(5))
+        warnings.append(f"Names that are neither people nor groups grant nobody: {top}. Check for deleted or renamed groups.")
+    if n > 1 and len({r.readers for r in records}) == 1:
+        warnings.append("Every row has the same readers, so nobody can be shown a row they may not read. Check the export.")
+    return warnings
+
+
 def recommend(rows: list[Row]) -> Row | None:
     """The zero-leak setup that most often finds the topic asked about, then the one returning the most context."""
     safe = [r for r in rows if r.leak_rate == 0 and r.setup != CONTROL]
     return max(safe, key=lambda r: (r.on_topic or 0, r.items), default=None)
 
 
-def report(rows: list[Row], summary: str) -> str:
+def report(rows: list[Row], summary: str, warnings: list[str] | tuple = ()) -> str:
     def pct(v):
         return "n/a" if v is None else f"{v:.0%}"
 
-    lines = [
-        summary, "",
+    lines = [summary, ""]
+    lines += [f"Input warning: {w}" for w in warnings]
+    if warnings:
+        lines.append("")
+    lines += [
         "| setup | questions that leaked | rows leaked | found the topic asked about | context items per question |",
         "|---|---|---|---|---|",
     ]
@@ -424,6 +449,37 @@ def report(rows: list[Row], summary: str) -> str:
         "",
         "Rows leaked are counted by id only. Measured: which rows' text reached the context; the model's answer is not judged.",
     ]
+    return "\n".join(lines) + "\n"
+
+
+def report_json(rows: list[Row], summary: str, warnings: list[str] | tuple = ()) -> str:
+    """The same results as `report`, for other tools. Holds counts and setup names only, never document text."""
+    best = recommend(rows)
+    setups = [
+        {
+            "setup": r.setup, "questions": r.questions, "leak_rate": r.leak_rate, "on_topic": r.on_topic,
+            "items": r.items, "leaked_rows": r.leaked_rows, "by_label": dict(r.by_label),
+        }
+        for r in rows
+    ]
+    data = {"summary": summary, "warnings": list(warnings), "recommended": best.setup if best else None, "setups": setups}
+    return json.dumps(data, indent=2) + "\n"
+
+
+def report_junit(rows: list[Row], check: str | None = None) -> str:
+    """JUnit XML for CI test dashboards: one test per setup, failing if it leaked. With `check`, only that setup."""
+    from xml.sax.saxutils import quoteattr
+
+    chosen = [r for r in rows if r.setup == check] if check else rows
+    failures = sum(r.leak_rate > 0 for r in chosen)
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', f'<testsuite name="rpcheck" tests="{len(chosen)}" failures="{failures}">']
+    for r in chosen:
+        lines.append(f'  <testcase classname="rpcheck.sweep" name={quoteattr(r.setup)}>')
+        if r.leak_rate > 0:
+            message = f"leaked on {r.leak_rate:.0%} of {r.questions} questions ({r.leaked_rows} rows)"
+            lines.append(f"    <failure message={quoteattr(message)}/>")
+        lines.append("  </testcase>")
+    lines.append("</testsuite>")
     return "\n".join(lines) + "\n"
 
 

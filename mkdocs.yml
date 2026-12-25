@@ -27,3 +27,4 @@ nav:
       - Enron pilot: findings.md
   - Reference:
       - Permissions input: permissions.md
+      - What rpcheck sends and stores: privacy.md

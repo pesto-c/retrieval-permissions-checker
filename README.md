@@ -115,12 +115,26 @@ The companies below are made up. The numbers come from the public-data results a
 ## Try it on your own documents
 
 ```bash
-pip install "git+https://github.com/pesto-c/retrieval-permissions-checker"
+pip install "retrieval-permissions-checker[llamaindex] @ git+https://github.com/pesto-c/retrieval-permissions-checker"
+```
+
+See it work first on a small made-up law firm. It takes under a minute and needs no data, account or API key:
+
+```bash
+rpcheck demo
+```
+
+Then check your own export for lost permissions, and run the sweep:
+
+```bash
+rpcheck validate my_docs.jsonl --groups groups.json
 ```
 
 ```bash
 rpcheck sweep my_docs.jsonl --groups groups.json --out report.md
 ```
+
+Add `--json results.json` for other tools, or `--junit rpcheck.xml` for CI test dashboards. Your documents stay on your machine: rpcheck makes no network calls of its own and reports never include document text. The first sweep downloads one public tokenizer file; see [what rpcheck sends and stores](docs/privacy.md) for details and offline use.
 
 One row per permission unit: `{"id": "...", "text": "...", "readers": ["ana", "finance"], "container": "thread-or-page"}` (CSV works too, readers separated by `;`). Add `--groups groups.json` to expand group names into members and `--questions q.jsonl` to use your own questions; otherwise questions are generated. The sweep runs your data through up to 14 common designs (per record or per thread, filter inside or after search, whole-thread expansion, caches, revoked access with and without a re-sync, and shortcuts that ignore deny entries or nested groups) and recommends the leak-free design that most often finds the topic asked about. `--check "<setup>"` exits 1 if that design leaks, for CI. Settings can live in a TOML file passed with `--config`.
 
