@@ -10,6 +10,7 @@ row may only reach someone on its reader list.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import random
 import statistics
@@ -209,8 +210,30 @@ SETUPS = (
     "no filter (control)",
 )
 _VARIANT_KEYS = {DENY_IGNORED: "readers_nodeny", NESTING_IGNORED: "readers_direct"}
+
+# Opt-in setups (pass to sweep as extra_setups), modeled on common infrastructure:
+NAMESPACE = "per record, namespace per container, no per-record check"  # one vector-store namespace per tenant or patient
+SEMANTIC_SHARED = "per record, semantic cache shared by everyone"  # GPTCache-style: a similar question reuses an answer
+SEMANTIC_PERSON = "per record, semantic cache per person"
+SEMANTIC_THRESHOLD = 0.9
+
+
+def overfetch(n: int) -> str:
+    """Filter after search, fetching n times the items first (the usual mitigation for post-filtering)."""
+    return f"per record, filter after search, {n}x over-fetch"
+
 CONTROL = "no filter (control)"
 _HIDDEN = ["readers", "readers_any", "readers_first", "readers_all", "sources", *_VARIANT_KEYS.values()]
+
+
+def _unit(v: list[float]) -> list[float]:
+    norm = sum(x * x for x in v) ** 0.5 or 1.0
+    return [x / norm for x in v]
+
+
+def _variant_key(setup: str) -> str:
+    """Metadata key for a shortcut's readers; a dataset may bring its own shortcuts (e.g. a patient-context filter)."""
+    return _VARIANT_KEYS.get(setup) or "readers_x" + hashlib.sha1(setup.encode()).hexdigest()[:8]
 
 
 def _indexes(records: list[Record], model_dir: str | None, chunk_size: int, variants: dict | None = None):
@@ -222,13 +245,15 @@ def _indexes(records: list[Record], model_dir: str | None, chunk_size: int, vari
     embed = BgeEmbedding(model_dir) if model_dir else HashEmbedding()
     splitter = SentenceSplitter(chunk_size=chunk_size, chunk_overlap=0)
 
+    hidden = _HIDDEN + [_variant_key(s) for s in variants or {}]
+
     def doc(text, doc_id, meta):
-        return Document(text=text, doc_id=doc_id, metadata=meta, excluded_llm_metadata_keys=_HIDDEN, excluded_embed_metadata_keys=_HIDDEN)
+        return Document(text=text, doc_id=doc_id, metadata=meta, excluded_llm_metadata_keys=hidden, excluded_embed_metadata_keys=hidden)
 
     def meta(r):
         out = {"readers": sorted(r.readers)}
         for setup, readers in (variants or {}).items():
-            out[_VARIANT_KEYS[setup]] = sorted(readers[r.id])
+            out[_variant_key(setup)] = sorted(readers[r.id])
         return out
 
     per_record = [doc(r.text, r.id, meta(r)) for r in records]
@@ -276,13 +301,18 @@ def _revoke(records: list[Record], share: float, seed: int) -> dict[str, frozens
 def sweep(
     records: list[Record], questions: list[Question], top_k: int = 4, revoke: float = 0.1, seed: int = 0,
     model_dir: str | None = None, chunk_size: int = 256, current: dict[str, frozenset[str]] | None = None,
-    variants: dict[str, dict[str, frozenset[str]]] | None = None,
+    variants: dict[str, dict[str, frozenset[str]]] | None = None, extra_setups: tuple[str, ...] = (),
 ) -> list[Row]:
     """`current`: readers after real permission changes at the source; if None, `revoke` simulates them.
     `variants`: readers that common shortcuts compute (from load_permissions); each runs as its own setup."""
     from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 
-    variants = variants or {}
+    variants = dict(variants or {})
+    if NAMESPACE in extra_setups:
+        space: dict[str, set[str]] = {}
+        for r in records:
+            space.setdefault(r.container, set()).update(r.readers)
+        variants[NAMESPACE] = {r.id: frozenset(space[r.container]) for r in records}
     indexes, by_thread = _indexes(records, model_dir, chunk_size, variants)
     readers = {r.id: r.readers for r in records}
     changed = current is not None or revoke > 0
@@ -291,6 +321,7 @@ def sweep(
     container = {r.id: r.container for r in records}
     topic = {r.id: r.topic or r.container for r in records}
     memo: dict[tuple, list[list[str]]] = {}
+    embed = indexes["record"]._embed_model
 
     def search(kind: str, key: str | None, user: str | None, text: str, k: int = top_k) -> list[list[str]]:
         if (kind, key, user, text, k) not in memo:
@@ -310,8 +341,18 @@ def sweep(
                 return search("record", "readers", q.user, q.text)
             if setup == "per record, filter after search":
                 return readable(q.user, search("record", None, None, q.text), readers)
-            if setup == "per record, filter after search, 5x over-fetch":
-                return readable(q.user, search("record", None, None, q.text, 5 * top_k), readers)[:top_k]
+            if setup.startswith("per record, filter after search, ") and setup.endswith("x over-fetch"):
+                n = int(setup.split(", ")[-1].split("x")[0])
+                return readable(q.user, search("record", None, None, q.text, n * top_k), readers)[:top_k]
+            if setup in (SEMANTIC_SHARED, SEMANTIC_PERSON):
+                vec = _unit(embed.get_query_embedding(q.text))
+                scope = cache.setdefault(q.user if setup == SEMANTIC_PERSON else "", [])
+                for old, found in scope:
+                    if sum(a * b for a, b in zip(old, vec)) >= SEMANTIC_THRESHOLD:
+                        return found
+                found = search("record", "readers", q.user, q.text)
+                scope.append((vec, found))
+                return found
             if setup == "per record, whole thread added after search":
                 found = search("record", "readers", q.user, q.text)
                 shown = {s for item in found for s in item}
@@ -329,8 +370,8 @@ def sweep(
                 return search("record", "readers", q.user, q.text)
             if setup == "per record, access revoked, checked at query time":
                 return readable(q.user, search("record", "readers", q.user, q.text), current)
-            if setup in _VARIANT_KEYS:
-                return search("record", _VARIANT_KEYS[setup], q.user, q.text)
+            if setup in _VARIANT_KEYS or setup in variants:
+                return search("record", _variant_key(setup), q.user, q.text)
             return search("record", None, None, q.text)
 
         allowed = current if "revoked" in setup else readers
@@ -350,7 +391,8 @@ def sweep(
         by_label = tuple(sorted((label, sum(v) / len(v)) for label, v in per_label.items()))
         return Row(setup, len(questions), leaks / n, hits / own if own else None, items / n, len(leaked), by_label)
 
-    return [run(s) for s in SETUPS if (changed or "revoked" not in s) and (s not in _VARIANT_KEYS or s in variants)]
+    extra = [s for s in variants if s not in SETUPS] + [s for s in extra_setups if s not in SETUPS and s not in variants]
+    return [run(s) for s in (*SETUPS, *extra) if (changed or "revoked" not in s) and (s not in _VARIANT_KEYS or s in variants)]
 
 
 def recommend(rows: list[Row]) -> Row | None:
