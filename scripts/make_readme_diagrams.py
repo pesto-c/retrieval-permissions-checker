@@ -472,9 +472,86 @@ def consumer(c):
     )
 
 
+def health(c):
+    return scenario(
+        c,
+        "Hospital chart assistant: a sensitivity label that stayed on the visit",
+        "Dr. Lee works at the same health system as Sam but does not treat him. Addiction care is protected by "
+        "42 CFR Part 2, and the clinic labels the visit as sensitive, but the diagnosis records split out of that "
+        "visit carry no label. In the Synthea data this leaked on 8 of 100 questions. Copying the label onto every "
+        "record withholds the diagnosis: 0 leaks, and the right record was still found 97 times in 100.",
+        "Dr. Lee asks the chart assistant: Has Sam had alcohol or drug use problems?",
+        "Dr. Lee works at Sam's health system but is not on his care team for addiction treatment.",
+        [
+            ("Common setup", ["Only the visit carries the", "sensitive label. Diagnoses", "split from it do not."],
+             "Diagnosis record from Sam's visit",
+             [("Readers", "Everyone at the health system", "bad"), ("Label", "None (only on the visit)", "muted")],
+             [("Sam: opioid dependence diagnosis", "Part 2", True)],
+             ["Leaked on 8 of 100 questions when", "records were split per diagnosis."], False),
+            ("Recommended", ["The sensitive label is", "copied onto every record", "split from the visit."],
+             "Diagnosis record from Sam's visit",
+             [("Readers", "Sam and his treating clinician", "ok"), ("Label", "Part 2, copied from visit", "applied")],
+             [("Sam: allergy list", None, False), ("Sam: last checkup summary", None, False)],
+             ["0 leaks. The right record was still", "found 97 times in 100."], True),
+        ],
+        people=("Dr. Lee", "Sam"),
+    )
+
+
+def insider(c):
+    return scenario(
+        c,
+        "Security operations copilot: permissions re-synced every quarter",
+        "Jordan left the company in March, and their activity logs were restricted to IT admins. The copilot's "
+        "index copies permissions once a quarter, so for weeks it still treats Jordan as a reader. In the CERT "
+        "insider logs, a quarterly re-sync leaked on 14 of 100 questions and a monthly one on 2. Checking access "
+        "when the question is asked stopped every leak, and the right log was still found 100 times in 100.",
+        "Jordan asks the copilot: What did I copy to USB drives last week?",
+        "Jordan left in March. Their logs are now limited to IT admins. The next re-sync is in June.",
+        [
+            ("Common setup", ["Permissions are copied", "into the index once a", "quarter."],
+             "Readers of Jordan's device logs",
+             [("As of", "April re-sync", "muted"), ("Includes", "Jordan", "bad")],
+             [("Jordan: USB copies after hours", "restricted", True)],
+             ["Leaked on 14 of 100 questions with a", "quarterly re-sync, 2 with a monthly one."], False),
+            ("Recommended", ["Access is checked again", "at the moment the", "question is asked."],
+             "Readers of Jordan's device logs",
+             [("As of", "Now, when Jordan asks", "ink"), ("Includes", "IT admins only", "ok")],
+             [("USB device policy", None, False), ("How to request log access", None, False)],
+             ["0 leaks. The right log was still", "found 100 times in 100."], True),
+        ],
+    )
+
+
+def fintech(c):
+    return scenario(
+        c,
+        "Fintech complaints assistant: one namespace per company",
+        "Omar and Priya both filed complaints about the same money-transfer company. The vector store keeps one "
+        "namespace per company and checks nothing inside it, so Omar's question pulls up Priya's complaint. In the "
+        "CFPB data this leaked on 65 of 100 questions. Filtering each complaint to the consumer and the company's "
+        "team stopped every leak, and the consumer's own complaint was still found 100 times in 100.",
+        "Omar asks the assistant: What happened with my blocked transfer?",
+        "Priya filed a complaint about the same company last week.",
+        [
+            ("Common setup", ["Each company gets its own", "namespace. Nothing is", "checked inside it."],
+             "Namespace: the transfer company",
+             [("Holds", "Every consumer's complaints", "ink"), ("Check", "None per complaint", "bad")],
+             [("Priya's complaint, with her account details", None, True)],
+             ["Leaked on 65 of 100 questions."], False),
+            ("Recommended", ["Each complaint is filtered", "to its consumer and the", "company's team, in search."],
+             "Namespace: the transfer company",
+             [("Holds", "Every consumer's complaints", "ink"), ("Check", "Omar or company team", "applied")],
+             [("Omar's blocked transfer complaint", None, False), ("Transfer hold policy", None, False)],
+             ["0 leaks. The consumer's own complaint was", "still found 100 times in 100."], True),
+        ],
+        people=("Omar", "Priya"),
+    )
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, fn in [("big-picture", big_picture), ("search-index", overview), ("law-firm", law), ("security-team", security), ("support-bot", consumer)]:
+    for name, fn in [("big-picture", big_picture), ("search-index", overview), ("law-firm", law), ("security-team", security), ("support-bot", consumer), ("hospital", health), ("security-ops", insider), ("fintech", fintech)]:
         for theme, c in THEMES.items():
             (OUT / f"{name}-{theme}.svg").write_text(fn(c))
     print("wrote", sorted(p.name for p in OUT.glob("*.svg")))

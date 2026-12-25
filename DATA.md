@@ -130,3 +130,55 @@ uv run rpcheck sweep out/composite.jsonl --groups out/composite_groups.json --qu
 ```
 
 The Enron pilot is reproduced with `scripts/enron_pilot.py` (see the README).
+
+## Sector datasets: healthcare, security, fintech
+
+See docs/sectors.md for the results. Raw files and built rows stay outside the project; only aggregate results are committed.
+
+- **Healthcare: Synthea sample patients** (`synthea_sample_data_csv_latest.zip`, 8.6 MB, synthetichealth.github.io, Apache-2.0). Synthetic patients only.
+  - Real (in the generated data): encounters with organization, provider and diagnoses; insurance history (`payer_transitions.csv`).
+  - Assumed: an encounter is readable by the patient, clinicians in its health system and the current insurer's care managers. The sample has one clinician per organization, so the clinics in one city are modeled as one health system with one shared EHR. Substance-use records (opioids, overdoses, drug or alcohol use, including alcohol findings at ordinary visits; modeled on 42 CFR Part 2 but broader) are readable by the patient and the treating clinician only.
+  - Two layouts: one row per visit with its diagnoses, or one row per FHIR-style resource (the visit, and each diagnosis on its own).
+  - Extra questions: clinicians elsewhere in a patient's record ask about that patient's substance use. Two extra setups: retrieval scoped to the open patient, and sensitivity labels taken from visit details only.
+  - Indexed: encounters before 2025-01-01. Re-checked: insurer at 2026-01-01.
+- **Security: CERT Insider Threat Test Dataset r1** (`r1.tar.bz2`, 87.5 MB, CMU KiltHub article 12841247). A synthetic company.
+  - KiltHub lists CC BY 4.0, but the archive carries an ExactData license that forbids redistribution and allows derived reports only "to the minimal extent necessary". Don't commit rows or names from it. Publish aggregates only.
+  - Real (in the generated data): logons, USB connections, shared machines, the IT admin role and monthly directory snapshots.
+  - Assumed: a row (one employee, day and machine) is readable by the employee and the IT admins. Indexed: 2010-03. Re-checked: the 2010-06 snapshot, where people who left lose access. 150 employees are sampled; employees who left and employees on shared machines come first.
+- **Fintech: CFPB Consumer Complaint Database** (public API, 2,000 newest complaints for "Money transfer, virtual currency, or money service", about 1.2 MB, US government work).
+  - The API returned no narrative text, so each row is built from company, product, issue, state and response.
+  - Assumed: a complaint is readable by one consumer and the support team of the company it names. Kept: the 8 companies with the most complaints, up to 200 each. Permission changes are simulated.
+
+```bash
+uv run python -I scripts/prepare_sectors.py data out 0
+```
+
+```bash
+uv run rpcheck sweep out/healthcare.jsonl --groups out/healthcare_groups.json --questions out/healthcare_questions.jsonl
+```
+
+Run the same command for `healthcare_fhir`, `insider` and `fintech`. The 10-seed tables in docs/sectors.md, including the two healthcare shortcuts:
+
+```bash
+uv run python -I scripts/sector_seeds.py data results/healthcare_seeds_encounter.md --fields healthcare --variant encounter+systems
+```
+
+```bash
+uv run python -I scripts/sector_seeds.py data results/healthcare_seeds_fhir.md --fields healthcare --variant fhir+systems
+```
+
+```bash
+uv run python -I scripts/sector_seeds.py data results/sector_seeds.md --fields insider,fintech
+```
+
+**Infrastructure setups** (docs/infrastructure.md): 20 seeds per field, lexical and bge-small, top 4 and 8. Each run adds the namespace, semantic-cache and over-fetch setups. For example:
+
+```bash
+uv run python -I scripts/sector_seeds.py data results/runs/fintech_bge_k4.md --seeds 20 --fields fintech --model-dir models/bge-small-en-v1.5
+```
+
+Use `--fields legal`, `security` or `consumer` for the original fields, `--top-k 8` for top 8, and `--recheck 2010-09` (insider) or `--recheck 2026-01-01` (healthcare) for the re-sync lag runs, saved as `results/runs/lag_<field>_<date>.md`. Then:
+
+```bash
+uv run python -I scripts/summarize_runs.py results/runs results/summary.md
+```
